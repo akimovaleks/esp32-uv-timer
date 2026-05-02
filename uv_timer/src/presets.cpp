@@ -22,7 +22,7 @@ void Presets::init() {
 
 Preset Presets::get(uint8_t index) {
     if (index >= PRESET_COUNT) return DEFAULTS[0];
-    Preset p;
+    Preset p = DEFAULTS[index];
     char key[8];
     snprintf(key, sizeof(key), "p%d", index);
     _prefs.getBytes(key, &p, sizeof(Preset));
