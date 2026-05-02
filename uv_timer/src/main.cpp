@@ -11,15 +11,16 @@
 void setup() {
     Relay::init();  // ПЕРВЫМ — реле LOW до всего
 
-    esp_task_wdt_init(WDT_TIMEOUT_SEC, true);
-    esp_task_wdt_add(NULL);
-
     Timer::init();
     Presets::init();
     Serial.begin(115200);
     Serial.println("UV Timer booting...");
-    WiFiSetup::init();
+    WiFiSetup::init();  // блокирующий вызов — watchdog нельзя включать до него
     WebServer::init();
+
+    // Watchdog только после WiFiManager — он блокирует loop() до 180 сек
+    esp_task_wdt_init(WDT_TIMEOUT_SEC, true);
+    esp_task_wdt_add(NULL);
 
     Serial.println("UV Timer ready.");
 }
