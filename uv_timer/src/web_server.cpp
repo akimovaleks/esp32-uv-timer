@@ -2,6 +2,7 @@
 #include "timer.h"
 #include "presets.h"
 #include "relay.h"
+#include "settings.h"
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
 #include <ArduinoJson.h>
@@ -71,6 +72,23 @@ static void handleReset(AsyncWebServerRequest* req) {
     req->send(200, "application/json", "{\"ok\":true}");
 }
 
+static void handleGetSettings(AsyncWebServerRequest* req) {
+    JsonDocument doc;
+    doc["relay_pin"] = Relay::getPin();
+    String out;
+    serializeJson(doc, out);
+    req->send(200, "application/json", out);
+}
+
+static void handleSaveSettings(AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t, size_t) {
+    JsonDocument doc;
+    deserializeJson(doc, data, len);
+    uint8_t pin = doc["relay_pin"] | 255;
+    if (pin > 39) { req->send(400); return; }
+    Relay::setPin(pin);
+    req->send(200, "application/json", "{\"ok\":true}");
+}
+
 void WebServer::init() {
     LittleFS.begin(true);
 
@@ -92,6 +110,13 @@ void WebServer::init() {
         handleSavePreset);
 
     _server.on("/api/reset", HTTP_POST, handleReset);
+
+    _server.on("/api/settings", HTTP_GET, handleGetSettings);
+
+    _server.on("/api/settings", HTTP_POST,
+        [](AsyncWebServerRequest* r){},
+        nullptr,
+        handleSaveSettings);
 
     _server.begin();
 }

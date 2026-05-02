@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <esp_task_wdt.h>
+#include "settings.h"
 #include "relay.h"
 #include "timer.h"
 #include "presets.h"
@@ -9,7 +10,8 @@
 #define WDT_TIMEOUT_SEC 10
 
 void setup() {
-    Relay::init();  // ПЕРВЫМ — реле LOW до всего
+    Settings::init();   // читаем пин из NVS (только чтение, GPIO не трогаем)
+    Relay::init();      // сразу ставим нужный пин LOW
 
     Timer::init();
     Presets::init();

@@ -42,6 +42,13 @@
     border-radius: 6px; color: #eee; padding: 8px; font-size: 0.9rem; }
   #btn-save { background: #38a169; color: #fff; font-size: 0.9rem; padding: 10px; }
   #preset-hint { font-size: 0.75rem; color: #718096; text-align: center; }
+
+  .pin-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .pin-row label { width: 120px; font-size: 0.9rem; }
+  .pin-row input[type=number] { width: 70px; background: #2d3748; border: 1px solid #4a5568;
+    border-radius: 6px; color: #eee; padding: 8px; font-size: 1rem; text-align: center; }
+  #btn-save-settings { background: #805ad5; color: #fff; font-size: 0.9rem; padding: 10px; }
+  #settings-hint { font-size: 0.75rem; color: #718096; text-align: center; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -79,6 +86,16 @@
     <input type="text" id="preset-name" placeholder="Название пресета" maxlength="20">
   </div>
   <button id="btn-save" disabled>Сохранить в пресет</button>
+</div>
+
+<div class="card">
+  <h2>Настройки</h2>
+  <div class="pin-row">
+    <label>Пин реле (GPIO)</label>
+    <input type="number" id="relay-pin" min="0" max="39" value="16">
+  </div>
+  <button id="btn-save-settings">Сохранить настройки</button>
+  <div id="settings-hint">Применяется сразу без перезагрузки</div>
 </div>
 
 <script>
@@ -202,7 +219,22 @@ $('btn-save').onclick = async () => {
   await loadPresets();
 };
 
+// --- Настройки ---
+async function loadSettings() {
+  const s = await api('/api/settings');
+  $('relay-pin').value = s.relay_pin;
+}
+
+$('btn-save-settings').onclick = async () => {
+  const pin = parseInt($('relay-pin').value);
+  if (isNaN(pin) || pin < 0 || pin > 39) return;
+  await api('/api/settings', 'POST', { relay_pin: pin });
+  $('settings-hint').textContent = `GPIO${pin} сохранён!`;
+  setTimeout(() => { $('settings-hint').textContent = 'Применяется сразу без перезагрузки'; }, 2000);
+};
+
 loadPresets();
+loadSettings();
 startPoll();
 </script>
 </body>
