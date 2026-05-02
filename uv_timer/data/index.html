@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>УФ Таймер</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; background: #1a1a2e; color: #eee; padding: 16px; }
+  h1 { text-align: center; margin-bottom: 20px; font-size: 1.4rem; }
+
+  .card { background: #16213e; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 1rem; margin-bottom: 12px; color: #a0aec0; }
+
+  .row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  label { width: 100px; font-size: 0.9rem; }
+  input[type=range] { flex: 1; }
+  .val { width: 40px; text-align: right; font-weight: bold; }
+
+  button { width: 100%; padding: 14px; border: none; border-radius: 8px;
+           font-size: 1.1rem; font-weight: bold; cursor: pointer; margin-bottom: 8px; }
+  #btn-bottom { background: #3182ce; color: #fff; }
+  #btn-top    { background: #dd6b20; color: #fff; }
+  #btn-stop   { background: #e53e3e; color: #fff; }
+  button:disabled { opacity: 0.4; cursor: default; }
+
+  #countdown { text-align: center; font-size: 3rem; font-weight: bold;
+               padding: 10px; color: #68d391; }
+  #status-label { text-align: center; font-size: 0.9rem; color: #a0aec0; margin-bottom: 8px; }
+
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .preset-btn { padding: 8px; font-size: 0.8rem; background: #2d3748;
+                color: #eee; border: 1px solid #4a5568; border-radius: 6px;
+                cursor: pointer; text-align: left; }
+  .preset-btn:hover { background: #4a5568; }
+  .preset-name { font-weight: bold; font-size: 0.75rem; }
+  .preset-times { font-size: 0.7rem; color: #a0aec0; }
+</style>
+</head>
+<body>
+<h1>УФ Таймер</h1>
+
+<div class="card">
+  <div id="countdown">--:--</div>
+  <div id="status-label">Готов</div>
+</div>
+
+<div class="card">
+  <h2>Засветка</h2>
+  <div class="row">
+    <label>Низ (с)</label>
+    <input type="range" id="sl-bottom" min="1" max="60" value="8">
+    <span class="val" id="v-bottom">8</span>
+  </div>
+  <button id="btn-bottom">Засветить НИЗ</button>
+
+  <div class="row" style="margin-top:12px">
+    <label>Верх (с)</label>
+    <input type="range" id="sl-top" min="1" max="60" value="25">
+    <span class="val" id="v-top">25</span>
+  </div>
+  <button id="btn-top">Засветить ВЕРХ</button>
+
+  <button id="btn-stop">⛔ СТОП</button>
+</div>
+
+<div class="card">
+  <h2>Пресеты</h2>
+  <div class="preset-grid" id="presets"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+['bottom','top'].forEach(s => {
+  const sl = $('sl-'+s), vl = $('v-'+s);
+  sl.oninput = () => vl.textContent = sl.value;
+});
+
+function fmt(ms) {
+  const s = Math.ceil(ms/1000);
+  return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
+}
+
+async function api(path, method='GET', body=null) {
+  const opts = { method, headers: {'Content-Type':'application/json'} };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(path, opts);
+  return r.json();
+}
+
+async function poll() {
+  try {
+    const s = await api('/api/status');
+    const running = s.state === 'running';
+    $('btn-bottom').disabled = running;
+    $('btn-top').disabled = running;
+
+    if (s.state === 'running') {
+      $('countdown').textContent = fmt(s.remaining_ms);
+      $('status-label').textContent = s.side === 'bottom' ? 'Засветка НИЗА...' : 'Засветка ВЕРХА...';
+    } else if (s.state === 'done') {
+      $('countdown').textContent = '00:00';
+      $('status-label').textContent = s.side === 'bottom' ? 'Готово — переверните пластину' : 'Цикл завершён';
+    } else {
+      $('countdown').textContent = '--:--';
+      $('status-label').textContent = 'Готов';
+    }
+
+    setTimeout(poll, running ? 200 : 2000);
+  } catch(e) {
+    setTimeout(poll, 3000);
+  }
+}
+
+$('btn-bottom').onclick = async () => {
+  await api('/api/start','POST',{side:'bottom', duration:+$('sl-bottom').value});
+  poll();
+};
+$('btn-top').onclick = async () => {
+  await api('/api/start','POST',{side:'top', duration:+$('sl-top').value});
+  poll();
+};
+$('btn-stop').onclick = async () => {
+  await api('/api/stop','POST');
+};
+
+async function loadPresets() {
+  const presets = await api('/api/presets');
+  const grid = $('presets');
+  grid.innerHTML = '';
+  presets.forEach(p => {
+    const btn = document.createElement('button');
+    btn.className = 'preset-btn';
+    btn.innerHTML = `<div class="preset-name">${p.name}</div>
+                     <div class="preset-times">↓${p.bottom_sec}с ↑${p.top_sec}с</div>`;
+    btn.onclick = () => {
+      $('sl-bottom').value = p.bottom_sec; $('v-bottom').textContent = p.bottom_sec;
+      $('sl-top').value    = p.top_sec;    $('v-top').textContent    = p.top_sec;
+    };
+    grid.appendChild(btn);
+  });
+}
+
+loadPresets();
+poll();
+</script>
+</body>
+</html>
