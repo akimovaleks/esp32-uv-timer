@@ -28,13 +28,20 @@
                padding: 10px; color: #68d391; }
   #status-label { text-align: center; font-size: 0.9rem; color: #a0aec0; margin-bottom: 8px; }
 
-  .preset-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
   .preset-btn { padding: 8px; font-size: 0.8rem; background: #2d3748;
-                color: #eee; border: 1px solid #4a5568; border-radius: 6px;
-                cursor: pointer; text-align: left; }
+                color: #eee; border: 2px solid transparent; border-radius: 6px;
+                cursor: pointer; text-align: left; width: 100%; }
   .preset-btn:hover { background: #4a5568; }
+  .preset-btn.selected { border-color: #68d391; }
   .preset-name { font-weight: bold; font-size: 0.75rem; }
   .preset-times { font-size: 0.7rem; color: #a0aec0; }
+
+  .edit-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .edit-row input[type=text] { flex: 1; background: #2d3748; border: 1px solid #4a5568;
+    border-radius: 6px; color: #eee; padding: 8px; font-size: 0.9rem; }
+  #btn-save { background: #38a169; color: #fff; font-size: 0.9rem; padding: 10px; }
+  #preset-hint { font-size: 0.75rem; color: #718096; text-align: center; }
 </style>
 </head>
 <body>
@@ -67,6 +74,11 @@
 <div class="card">
   <h2>Пресеты</h2>
   <div class="preset-grid" id="presets"></div>
+  <div id="preset-hint">Нажми на пресет чтобы выбрать</div>
+  <div class="edit-row" style="margin-top:10px">
+    <input type="text" id="preset-name" placeholder="Название пресета" maxlength="20">
+  </div>
+  <button id="btn-save" disabled>Сохранить в пресет</button>
 </div>
 
 <script>
@@ -136,13 +148,17 @@ $('btn-stop').onclick = async () => {
   startPoll();
 };
 
+// --- Пресеты ---
+let _selectedPreset = null;
+
 async function loadPresets() {
   const presets = await api('/api/presets');
   const grid = $('presets');
   grid.innerHTML = '';
   presets.forEach(p => {
     const btn = document.createElement('button');
-    btn.className = 'preset-btn';
+    btn.className = 'preset-btn' + (_selectedPreset === p.id ? ' selected' : '');
+    btn.dataset.id = p.id;
 
     const nameDiv = document.createElement('div');
     nameDiv.className = 'preset-name';
@@ -156,12 +172,35 @@ async function loadPresets() {
     btn.appendChild(timesDiv);
 
     btn.onclick = () => {
+      // Загружаем значения в слайдеры
       $('sl-bottom').value = p.bottom_sec; $('v-bottom').textContent = p.bottom_sec;
       $('sl-top').value    = p.top_sec;    $('v-top').textContent    = p.top_sec;
+      // Выделяем пресет
+      _selectedPreset = p.id;
+      $('preset-name').value = p.name;
+      $('btn-save').disabled = false;
+      $('preset-hint').textContent = `Выбран: ${p.name}`;
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
     };
     grid.appendChild(btn);
   });
 }
+
+$('btn-save').onclick = async () => {
+  if (_selectedPreset === null) return;
+  const name = $('preset-name').value.trim() || 'Пресет';
+  const body = {
+    id: _selectedPreset,
+    name: name,
+    bottom_sec: +$('sl-bottom').value,
+    top_sec:    +$('sl-top').value
+  };
+  await api('/api/presets', 'POST', body);
+  $('preset-hint').textContent = 'Сохранено!';
+  setTimeout(() => { $('preset-hint').textContent = `Выбран: ${name}`; }, 1500);
+  await loadPresets();
+};
 
 loadPresets();
 startPoll();
