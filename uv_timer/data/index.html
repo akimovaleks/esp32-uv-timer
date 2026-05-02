@@ -89,6 +89,8 @@ async function api(path, method='GET', body=null) {
   return r.json();
 }
 
+let _polling = false;
+
 async function poll() {
   try {
     const s = await api('/api/status');
@@ -110,19 +112,28 @@ async function poll() {
     setTimeout(poll, running ? 200 : 2000);
   } catch(e) {
     setTimeout(poll, 3000);
+  } finally {
+    _polling = false;
   }
+}
+
+function startPoll() {
+  if (_polling) return;
+  _polling = true;
+  poll();
 }
 
 $('btn-bottom').onclick = async () => {
   await api('/api/start','POST',{side:'bottom', duration:+$('sl-bottom').value});
-  poll();
+  startPoll();
 };
 $('btn-top').onclick = async () => {
   await api('/api/start','POST',{side:'top', duration:+$('sl-top').value});
-  poll();
+  startPoll();
 };
 $('btn-stop').onclick = async () => {
   await api('/api/stop','POST');
+  startPoll();
 };
 
 async function loadPresets() {
@@ -132,8 +143,18 @@ async function loadPresets() {
   presets.forEach(p => {
     const btn = document.createElement('button');
     btn.className = 'preset-btn';
-    btn.innerHTML = `<div class="preset-name">${p.name}</div>
-                     <div class="preset-times">↓${p.bottom_sec}с ↑${p.top_sec}с</div>`;
+
+    const nameDiv = document.createElement('div');
+    nameDiv.className = 'preset-name';
+    nameDiv.textContent = p.name;
+
+    const timesDiv = document.createElement('div');
+    timesDiv.className = 'preset-times';
+    timesDiv.textContent = `↓${p.bottom_sec}с ↑${p.top_sec}с`;
+
+    btn.appendChild(nameDiv);
+    btn.appendChild(timesDiv);
+
     btn.onclick = () => {
       $('sl-bottom').value = p.bottom_sec; $('v-bottom').textContent = p.bottom_sec;
       $('sl-top').value    = p.top_sec;    $('v-top').textContent    = p.top_sec;
@@ -143,7 +164,7 @@ async function loadPresets() {
 }
 
 loadPresets();
-poll();
+startPoll();
 </script>
 </body>
 </html>
